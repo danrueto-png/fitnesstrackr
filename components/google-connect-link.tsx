@@ -5,7 +5,7 @@ import { ExternalLink, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 const SKIP_KEY = "fitnesstrackr:skipGoogleWarningNotice";
-const DEFAULT_REPO_URL = "https://github.com/varmi5/fitness-tracker";
+const DEFAULT_REPO_URL = "https://github.com/varmi5/fitnesstrackr";
 
 interface GoogleConnectLinkProps {
   href: string;

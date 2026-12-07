@@ -40,7 +40,7 @@ export function PublicHome({ signup }: { signup: boolean }) {
               </span>
               <a
                 className={styles.heroMetaPill}
-                href={process.env.NEXT_PUBLIC_REPO_URL?.trim() || "https://github.com/varmi5/fitness-tracker"}
+                href={process.env.NEXT_PUBLIC_REPO_URL?.trim() || "https://github.com/varmi5/fitnesstrackr"}
                 target="_blank"
                 rel="noreferrer"
               >
