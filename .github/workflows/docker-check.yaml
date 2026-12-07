@@ -26,11 +26,16 @@ jobs:
           } >> .env
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 120
-          curl --fail --silent --show-error --retry 25 --retry-delay 2 \
-            --retry-connrefused --output /dev/null http://127.0.0.1:3000/setup
+          curl --fail --silent --show-error --retry 35 --retry-all-errors \
+            --retry-delay 2 --max-time 5 --output /dev/null http://127.0.0.1:3000/setup
+          status=$(curl --silent --show-error --output /dev/null \
+            --write-out "%{http_code}" http://127.0.0.1:3000/setup)
+          test "$status" = 200
       - name: Show service state on failure
         if: failure()
-        run: docker compose ps --all
+        run: |
+          docker compose ps --all
+          docker compose logs --tail 55 app
       - name: Remove the test stack
         if: always()
         run: docker compose down --volumes
