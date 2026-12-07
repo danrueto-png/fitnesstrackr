@@ -96,8 +96,8 @@ lost naps/stages require another successful Google historical sync to be recover
 
 Migration 021 is additive. Normal deployment runs it through the existing migration
 runner. For rollback, redeploy the prior image while retaining the new tables and
-original daily_sleep data; do not drop data tables to roll code back. A database
-backup exists in Coolify; restore testing remains separate work.
+original daily_sleep data; do not drop data tables to roll code back. Take a database
+backup before deploying the migration.
 
 ## Sources and validation boundaries
 
