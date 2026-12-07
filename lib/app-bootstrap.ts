@@ -1,0 +1,86 @@
+import { eq } from "drizzle-orm";
+import { getAiInsightSettings } from "./ai-insights";
+import { dashboardWidgetLayout } from "./schema";
+import { googleStatus } from "./google-health";
+import { hevyStatus } from "./hevy";
+import { mcpResource } from "./mcp-config";
+import { openWearablesStatus } from "./open-wearables";
+import { nutritionData } from "./nutrition-data";
+import { localDay } from "./nutrition-model";
+import { authConfigured, getAuth, getAuthConfig, getDatabase } from "./runtime";
+import { getPulseInsightsForUser } from "./pulse-data";
+import { getRecoveryInsightsForUser } from "./recovery-insights";
+import { strainData } from "./strain-data";
+import { trackerData } from "./tracker-data";
+
+import type { InitialAppData } from "../app/types";
+
+export async function getAppBootstrap(requestHeaders: Headers): Promise<InitialAppData | null> {
+  const config = getAuthConfig();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
+  if (!session) return null;
+  const db = getDatabase();
+  const userId = session.user.id;
+  const previewEmail = process.env.FITNESS_SEASONAL_PREVIEW_EMAIL?.trim().toLowerCase();
+  const seasonalPreviewEnabled = Boolean(previewEmail && session.user.emailVerified && session.user.email.toLowerCase() === previewEmail);
+  const nutrition = nutritionData(db, userId);
+  const strainSvc = strainData(db, userId);
+
+  const [tracker, google, hevy, openWearables, audit, widgetRows, aiInsightSettings] = await Promise.all([
+    trackerData(db, userId).snapshot(),
+    googleStatus(db, userId),
+    hevyStatus(db, userId),
+    openWearablesStatus(db, userId),
+    nutrition.recentAudit(15),
+    db.select().from(dashboardWidgetLayout).where(eq(dashboardWidgetLayout.userId, userId)),
+    getAiInsightSettings(db, userId, config.mcpEnabled, true),
+  ]);
+  const [syncToken, strainSettings, nutritionSettings] = await Promise.all([
+    nutrition.syncToken(),
+    strainSvc.getSettings(),
+    nutrition.settings(),
+  ]);
+
+  const prefToday = localDay(new Date(), nutritionSettings.timezone);
+  const home = await nutrition.homeSnapshot(prefToday, { canReadSleep: google.canReadSleep || openWearables.connected });
+  const isFitbit =
+    (home.settings.trackingMode ?? (home.settings.preferredEnergySource === "google" ? "fitbit" : "manual")) === "fitbit" ||
+    openWearables.connected;
+  const [strain, recoveryInsights, pulseInsights] = await Promise.all([
+    strainSvc.history(home.activeDay, home.activeDay).then(([day]) => day),
+    getRecoveryInsightsForUser(db, userId, home.activeDay),
+    isFitbit ? getPulseInsightsForUser(db, userId, home.activeDay).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  return {
+    userId,
+    aiInsightSettings,
+    seasonalPreviewEnabled,
+    widgetLayouts: Object.fromEntries(widgetRows.map(({ tab, items }) => [tab, items])),
+
+        userName: session.user.name || session.user.email || null,
+        isOwner: session.user.role === "owner",
+        garminPersonalAvailable: session.user.role === "owner" && Boolean(process.env.GARMIN_PERSONAL_API_KEY?.trim()),
+        tracker,
+        settings: home.settings,
+        today: home.calendarToday,
+        calendarToday: home.calendarToday,
+        activeDay: home.activeDay,
+        showSleep: home.showSleep,
+        waitingForSleep: home.waitingForSleep,
+        daily: home.daily,
+        history30: home.history30,
+        google,
+        hevy,
+        openWearables,
+        strain,
+        strainSettings,
+        recoveryInsights,
+        pulseInsights,
+        audit,
+        mcpEnabled: Boolean(config.mcpEnabled),
+        mcpUrl: mcpResource(config.mcpBaseURL ?? config.baseURL),
+        emailResetEnabled: config.mode !== "closed",
+        syncToken,
+  };
+}
